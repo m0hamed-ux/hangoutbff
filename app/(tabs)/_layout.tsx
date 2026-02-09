@@ -1,35 +1,47 @@
 import { Tabs } from 'expo-router';
-import React from 'react';
-
-import { HapticTab } from '@/components/haptic-tab';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { House, MessageCircle, Plus, CircleUserRound, Compass } from "lucide-react-native";
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
-
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
         headerShown: false,
-        tabBarButton: HapticTab,
+        tabBarActiveTintColor: '#007AFF',
+        tabBarInactiveTintColor: '#8E8E93',
+        tabBarHideOnKeyboard: true,
+        tabBarStyle: {
+            borderTopWidth: 1,
+            elevation: 0,
+        },
+        tabBarLabelStyle: {
+            fontSize: 12,
+            fontFamily: "Inter_600SemiBold",
+            marginBottom: 2,
+            width: '100%',
+            textAlign: 'center',
+        }
       }}>
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: 'Explore',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="paperplane.fill" color={color} />,
-        }}
-      />
+        <Tabs.Screen name="index" options={{ 
+            title: 'Home', 
+            tabBarIcon: ({ color, size }) => <House color={color} size={size} /> 
+        }}/>
+        <Tabs.Screen name="discover" options={{
+            title: 'Discover',
+            tabBarIcon: ({ color, size }) => <Compass color={color} size={size} />
+        }} />
+        <Tabs.Screen name="add" options={{
+            title: 'Add',
+            tabBarIcon: ({ color, size }) => <Plus color={color} size={size} />
+        }} />
+        <Tabs.Screen name="chat" options={{ 
+            title: 'Chat',
+            tabBarIcon: ({ color, size }) => <MessageCircle color={color} size={size} />
+        }} />
+        <Tabs.Screen name="profile" options={{
+            title: 'Profile',
+            tabBarIcon: ({ color, size }) => <CircleUserRound color={color} size={size} />
+        }} />
+        
     </Tabs>
   );
 }
