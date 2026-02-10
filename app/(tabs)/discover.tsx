@@ -1,30 +1,30 @@
 import { styles } from "@/const/style";
 import nearbyHangouts, {
-    NearbyHangout,
+  NearbyHangout,
 } from "@/lib/supabase/queries/getNearbyHangouts";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import {
-    Clock,
-    Heart,
-    Locate,
-    Navigation,
-    Plus,
-    Search,
-    SlidersHorizontal,
+  Clock,
+  Heart,
+  Locate,
+  Navigation,
+  Plus,
+  Search,
+  SlidersHorizontal,
 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Animated,
-    Dimensions,
-    Image,
-    Platform,
-    ScrollView,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  Image,
+  Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import MapView, { Marker, PROVIDER_GOOGLE, Region } from "react-native-maps";
 

@@ -1,5 +1,10 @@
 import { tokenCache } from "@/lib/clerk/tokenCache";
-import { ClerkLoaded, ClerkProvider, useAuth } from "@clerk/clerk-expo";
+import {
+  ClerkLoaded,
+  ClerkProvider,
+  useAuth,
+  useUser,
+} from "@clerk/clerk-expo";
 import {
   Inter_400Regular,
   Inter_600SemiBold,
@@ -14,6 +19,7 @@ const CLERK_PUBLISHABLE_KEY = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
 
 function AuthGate() {
   const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
   const segments = useSegments();
   const router = useRouter();
 
@@ -27,10 +33,22 @@ function AuthGate() {
     } else if (isSignedIn && inAuthGroup) {
       const isSelectingInterests = segments[1] === "select-interests";
       if (!isSelectingInterests) {
-        router.replace("/(tabs)");
+        // Check if user has completed onboarding
+        const isOnboarded = user?.unsafeMetadata?.onboarded === true;
+        if (!isOnboarded) {
+          router.replace("/(auth)/select-interests");
+        } else {
+          router.replace("/(tabs)");
+        }
+      }
+    } else if (isSignedIn && !inAuthGroup) {
+      // Already signed in and on a non-auth page — check onboarding
+      const isOnboarded = user?.unsafeMetadata?.onboarded === true;
+      if (!isOnboarded) {
+        router.replace("/(auth)/select-interests");
       }
     }
-  }, [isLoaded, isSignedIn, segments]);
+  }, [isLoaded, isSignedIn, segments, user]);
 
   if (!isLoaded) {
     return (

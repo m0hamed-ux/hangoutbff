@@ -11,7 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "config": {
-        "googleMapsApiKey": "AIzaSyBUdVyoGo8iYQy85ulVNJBxntuQHTmAiGY"
+        "googleMapsApiKey": "AIzaSyDf-ZLaE5_arIb2FmieKHje9TAdzoXvF1I"
       },
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "We need your location to show hangouts near you."
@@ -26,7 +26,7 @@
       },
       "config": {
         "googleMaps": {
-          "apiKey": "AIzaSyBUdVyoGo8iYQy85ulVNJBxntuQHTmAiGY"
+          "apiKey": "AIzaSyDf-ZLaE5_arIb2FmieKHje9TAdzoXvF1I"
         }
       },
       "edgeToEdgeEnabled": true,
