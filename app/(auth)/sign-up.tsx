@@ -1,19 +1,20 @@
 import { styles } from "@/const/style";
+import { useAlert } from "@/context/AlertContext";
 import { useGoogleOAuth, useWarmUpBrowser } from "@/lib/clerk/oauth";
+import { upsertProfile } from "@/lib/supabase/mutations/profile";
 import { useSignUp } from "@clerk/clerk-expo";
 import { useRouter } from "expo-router";
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from "lucide-react-native";
 import { useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from "react-native";
 
 export default function SignUp() {
@@ -21,6 +22,7 @@ export default function SignUp() {
   const { isLoaded, signUp, setActive } = useSignUp();
   const { onGooglePress } = useGoogleOAuth();
   const router = useRouter();
+  const { showAlert } = useAlert();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -47,7 +49,7 @@ export default function SignUp() {
       await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
       setPendingVerification(true);
     } catch (err: any) {
-      Alert.alert("Error", err.errors?.[0]?.message || "Something went wrong");
+      showAlert("Error", err.errors?.[0]?.message || "Something went wrong");
     } finally {
       setLoading(false);
     }
@@ -61,12 +63,22 @@ export default function SignUp() {
 
       if (result.status === "complete") {
         await setActive({ session: result.createdSessionId });
-        router.replace("/(auth)/select-interests");
+
+        // Save profile to Supabase
+        const clerkUser = signUp;
+        if (clerkUser?.createdUserId) {
+          await upsertProfile({
+            id: clerkUser.createdUserId,
+            firstName: fullName.trim().split(" ")[0],
+          });
+        }
+
+        router.replace("/(auth)/complete-profile");
       } else {
-        Alert.alert("Error", "Verification incomplete. Please try again.");
+        showAlert("Error", "Verification incomplete. Please try again.");
       }
     } catch (err: any) {
-      Alert.alert("Error", err.errors?.[0]?.message || "Invalid code");
+      showAlert("Error", err.errors?.[0]?.message || "Invalid code");
     } finally {
       setLoading(false);
     }
@@ -141,6 +153,7 @@ export default function SignUp() {
               },
             ]}
             placeholder="000000"
+            placeholderTextColor={"#999"}
             value={code}
             onChangeText={setCode}
             keyboardType="number-pad"
@@ -167,7 +180,7 @@ export default function SignUp() {
               await signUp.prepareEmailAddressVerification({
                 strategy: "email_code",
               });
-              Alert.alert("Code Resent", "Check your email for a new code.");
+              showAlert("Code Resent", "Check your email for a new code.");
             }
           }}
         >
@@ -235,6 +248,7 @@ export default function SignUp() {
           <TextInput
             style={[styles.input, { flex: 1, backgroundColor: "transparent" }]}
             placeholder="Enter your full name"
+            placeholderTextColor={"#999"}
             value={fullName}
             onChangeText={setFullName}
             autoCapitalize="words"
@@ -264,6 +278,7 @@ export default function SignUp() {
           <TextInput
             style={[styles.input, { flex: 1, backgroundColor: "transparent" }]}
             placeholder="Enter your email"
+            placeholderTextColor={"#999"}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
@@ -294,6 +309,7 @@ export default function SignUp() {
           <TextInput
             style={[styles.input, { flex: 1, backgroundColor: "transparent" }]}
             placeholder="Create a password"
+            placeholderTextColor={"#999"}
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}

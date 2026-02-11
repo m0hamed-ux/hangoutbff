@@ -1,3 +1,4 @@
+import { upsertProfile } from "@/lib/supabase/mutations/profile";
 import { useOAuth } from "@clerk/clerk-expo";
 import * as AuthSession from "expo-auth-session";
 import { useRouter } from "expo-router";
@@ -36,7 +37,13 @@ export const useGoogleOAuth = () => {
         const isNewUser =
           signUp?.createdUserId != null && !signUp?.unsafeMetadata?.onboarded;
 
-        if (isNewUser) {
+        if (isNewUser && signUp?.createdUserId) {
+          // Save profile to Supabase
+          await upsertProfile({
+            id: signUp.createdUserId,
+            firstName: signUp.firstName ?? "User",
+            photoUrl: signUp.imageUrl ?? undefined,
+          });
           router.replace("/(auth)/select-interests");
         } else {
           router.replace("/(tabs)");

@@ -1,3 +1,5 @@
+import { supabase } from "../supabase";
+
 export interface UpcomingHangout {
   id: string;
   title: string;
@@ -8,27 +10,66 @@ export interface UpcomingHangout {
   daysUntil: number;
 }
 
-const upcomingHangouts: UpcomingHangout[] = [
-  {
-    id: "u1",
-    title: "Beach Volleyball",
-    imageUrl:
-      "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=60",
-    time: "Tomorrow, 3 PM",
-    location: "Santa Monica Beach",
-    members: 5,
-    daysUntil: 1,
-  },
-  {
-    id: "u2",
-    title: "Hiking Trip",
-    imageUrl:
-      "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=800&q=60",
-    time: "Saturday, 8 AM",
-    location: "Griffith Park",
-    members: 8,
-    daysUntil: 3,
-  },
-];
+export interface GetUpcomingParams {
+  limit?: number;
+  offset?: number;
+}
 
-export default upcomingHangouts;
+const getUpcomingHangouts = async (
+  userId: string,
+  params: GetUpcomingParams = {},
+): Promise<UpcomingHangout[]> => {
+  const { limit = 10, offset = 0 } = params;
+
+  // Get groups the user has joined
+  const { data: memberships, error: memErr } = await supabase
+    .from("group_members")
+    .select("group_id")
+    .eq("user_id", userId)
+    .eq("status", "joined");
+
+  if (memErr || !memberships?.length) {
+    if (memErr) console.error("Error fetching memberships:", memErr);
+    return [];
+  }
+
+  const groupIds = memberships.map((m) => m.group_id);
+
+  const { data, error } = await supabase
+    .from("groups")
+    .select(
+      "id, title, image_url, scheduled_at, location_name, current_participants",
+    )
+    .in("id", groupIds)
+    .eq("status", "active")
+    .gte("scheduled_at", new Date().toISOString())
+    .order("scheduled_at", { ascending: true })
+    .range(offset, offset + limit - 1);
+
+  if (error) {
+    console.error("Error fetching upcoming hangouts:", error);
+    return [];
+  }
+
+  const now = new Date();
+  return (data ?? []).map((g) => {
+    const scheduledDate = new Date(g.scheduled_at);
+    const daysUntil = Math.ceil(
+      (scheduledDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
+    );
+    return {
+      id: g.id,
+      title: g.title,
+      imageUrl: g.image_url ?? "",
+      time: scheduledDate.toLocaleString([], {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }),
+      location: g.location_name,
+      members: g.current_participants ?? 0,
+      daysUntil,
+    };
+  });
+};
+
+export default getUpcomingHangouts;

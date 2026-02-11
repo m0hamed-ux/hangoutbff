@@ -1,22 +1,29 @@
 import { styles } from "@/const/style";
 import { Message } from "@/const/types";
+import { markAsRead, sendMessage } from "@/lib/supabase/mutations/message";
 import getMessages from "@/lib/supabase/queries/getMessages";
+import { getSenderProfile } from "@/lib/supabase/queries/getSenderProfile";
+import {
+  removeChannel,
+  subscribeToGroupMessages,
+} from "@/lib/supabase/realtime";
+import { useUser } from "@clerk/clerk-expo";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ArrowLeft, Reply, Send, Users, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Animated,
-    Image,
-    Keyboard,
-    KeyboardAvoidingView,
-    LayoutChangeEvent,
-    Platform,
-    ScrollView,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Animated,
+  Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  LayoutChangeEvent,
+  Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 export default function ConversationScreen() {
@@ -27,6 +34,7 @@ export default function ConversationScreen() {
     members: string;
   }>();
   const router = useRouter();
+  const { user } = useUser();
   const scrollViewRef = useRef<ScrollView>(null);
 
   const [messages, setMessages] = useState<Message[]>([]);
@@ -67,11 +75,53 @@ export default function ConversationScreen() {
   }, []);
 
   useEffect(() => {
-    getMessages(id).then((data) => {
+    if (!user?.id) return;
+    getMessages(id, user.id).then((data) => {
       setMessages(data);
       setLoading(false);
     });
-  }, [id]);
+  }, [id, user?.id]);
+
+  // Real-time: subscribe to new messages in this group
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const channel = subscribeToGroupMessages(id, async (payload) => {
+      const newMsg = payload.new as any;
+
+      // Skip if it's our own message (already handled optimistically)
+      if (newMsg.sender_id === user.id) return;
+
+      // Fetch the sender profile info
+      const sender = await getSenderProfile(newMsg.sender_id);
+
+      const message: Message = {
+        id: newMsg.id,
+        conversationId: newMsg.group_id,
+        text: newMsg.content,
+        sentBy: sender?.first_name ?? '',
+        avatarUrl: sender?.photo_url ?? '',
+        time: new Date(newMsg.created_at).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        isMe: false,
+      };
+
+      setMessages((prev) => [...prev, message]);
+      setTimeout(
+        () => scrollViewRef.current?.scrollToEnd({ animated: true }),
+        100,
+      );
+
+      // Mark as read immediately since the user is viewing the conversation
+      markAsRead([newMsg.id], user.id);
+    });
+
+    return () => {
+      removeChannel(channel);
+    };
+  }, [id, user?.id]);
 
   useEffect(() => {
     const showSub = Keyboard.addListener(
@@ -86,14 +136,20 @@ export default function ConversationScreen() {
     return () => showSub.remove();
   }, []);
 
-  const handleSend = () => {
-    if (!text.trim()) return;
-    const newMessage: Message = {
-      id: `m-${Date.now()}`,
+  const handleSend = async () => {
+    if (!text.trim() || !user?.id) return;
+
+    const content = text.trim();
+    setText("");
+    setReplyingTo(null);
+
+    // Optimistic UI: add message immediately
+    const optimisticMsg: Message = {
+      id: `temp-${Date.now()}`,
       conversationId: id,
-      text: text.trim(),
+      text: content,
       sentBy: "You",
-      avatarUrl: "https://randomuser.me/api/portraits/men/10.jpg",
+      avatarUrl: user?.imageUrl ?? "",
       time: new Date().toLocaleTimeString([], {
         hour: "numeric",
         minute: "2-digit",
@@ -107,13 +163,36 @@ export default function ConversationScreen() {
         },
       }),
     };
-    setMessages((prev) => [...prev, newMessage]);
-    setText("");
-    setReplyingTo(null);
+    setMessages((prev) => [...prev, optimisticMsg]);
     setTimeout(
       () => scrollViewRef.current?.scrollToEnd({ animated: true }),
       100,
     );
+
+    // Send to Supabase
+    const result = await sendMessage({
+      groupId: id,
+      senderId: user.id,
+      content,
+    });
+
+    if (result) {
+      // Replace optimistic message with real one
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === optimisticMsg.id
+            ? {
+              ...optimisticMsg,
+              id: result.id,
+              time: new Date(result.created_at).toLocaleTimeString([], {
+                hour: "numeric",
+                minute: "2-digit",
+              }),
+            }
+            : m,
+        ),
+      );
+    }
   };
 
   return (
@@ -199,12 +278,12 @@ export default function ConversationScreen() {
                   backgroundColor:
                     highlightedId === msg.id
                       ? highlightAnim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [
-                            "rgba(0,122,255,0)",
-                            "rgba(0,122,255,0.12)",
-                          ],
-                        })
+                        inputRange: [0, 1],
+                        outputRange: [
+                          "rgba(0,122,255,0)",
+                          "rgba(0,122,255,0.12)",
+                        ],
+                      })
                       : "transparent",
                   borderRadius: 12,
                   padding: highlightedId === msg.id ? 4 : 0,

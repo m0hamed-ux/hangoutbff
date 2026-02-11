@@ -1,12 +1,15 @@
 import { styles } from "@/const/style";
 import { Conversation } from "@/const/types";
-import getCobersations from "@/lib/supabase/queries/getCoversations";
+import getConversations from "@/lib/supabase/queries/getCoversations";
+import { removeChannel, subscribeToAllMessages } from "@/lib/supabase/realtime";
+import { useUser } from "@clerk/clerk-expo";
 import { useRouter } from "expo-router";
 import { Users } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  RefreshControl,
   ScrollView,
   Text,
   TextInput,
@@ -16,16 +19,42 @@ import {
 
 export default function Index() {
   const router = useRouter();
+  const { user } = useUser();
   const [searchQuery, setSearchQuery] = useState("");
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchConversations = useCallback(async () => {
+    if (!user?.id) return;
+    const data = await getConversations(user.id);
+    setConversations(data);
+    setLoading(false);
+  }, [user?.id]);
 
   useEffect(() => {
-    getCobersations().then((data) => {
-      setConversations(data);
-      setLoading(false);
+    fetchConversations();
+  }, [fetchConversations]);
+
+  // Real-time: refresh conversation list when new messages arrive
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const channel = subscribeToAllMessages(() => {
+      // Re-fetch conversations when any new message arrives
+      fetchConversations();
     });
-  }, []);
+
+    return () => {
+      removeChannel(channel);
+    };
+  }, [user?.id, fetchConversations]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchConversations();
+    setRefreshing(false);
+  }, [fetchConversations]);
 
   const filtered = conversations.filter((c) =>
     c.name.toLowerCase().includes(searchQuery.toLowerCase()),
@@ -34,7 +63,12 @@ export default function Index() {
   const unreadCount = conversations.filter((c) => !c.isRead).length;
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView
+      style={styles.container}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#007AFF"]} tintColor="#007AFF" />
+      }
+    >
       <View style={[styles.fullWidthContainer, styles.bottomBorder]}>
         <Text style={[styles.mainTitle, { flex: 1 }]}>Messages</Text>
         {unreadCount > 0 && (
@@ -69,6 +103,7 @@ export default function Index() {
         <TextInput
           style={styles.input}
           placeholder="Search for chats"
+          placeholderTextColor={"#999"}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
@@ -152,20 +187,30 @@ export default function Index() {
                     marginBottom: 2,
                   }}
                 >
-                  <Text
-                    style={{
-                      fontSize: 16,
-                      color: "#000",
-                      fontFamily: conversation.isRead
-                        ? "Inter_400Regular"
-                        : "Inter_600SemiBold",
-                      flex: 1,
-                      marginRight: 8,
+                  <TouchableOpacity
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      router.push({
+                        pathname: "/hangout/[id]",
+                        params: { id: conversation.id },
+                      });
                     }}
-                    numberOfLines={1}
+                    activeOpacity={0.6}
+                    style={{ flex: 1, marginRight: 8 }}
                   >
-                    {conversation.name}
-                  </Text>
+                    <Text
+                      style={{
+                        fontSize: 16,
+                        color: "#000",
+                        fontFamily: conversation.isRead
+                          ? "Inter_400Regular"
+                          : "Inter_600SemiBold",
+                      }}
+                      numberOfLines={1}
+                    >
+                      {conversation.name}
+                    </Text>
+                  </TouchableOpacity>
                   <Text
                     style={{
                       fontSize: 12,

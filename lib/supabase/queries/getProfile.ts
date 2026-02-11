@@ -1,0 +1,48 @@
+import { supabase } from "../supabase";
+
+export interface ProfileData {
+  rating_average: number;
+  groups_created_count: number;
+  groups_joined_count: number;
+  interests: string[];
+}
+
+export async function getProfile(userId: string): Promise<ProfileData | null> {
+  try {
+    // Fetch profile stats
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("rating_average, groups_created_count, groups_joined_count")
+      .eq("id", userId)
+      .single();
+
+    if (profileError || !profile) {
+      console.error("Error fetching profile:", profileError);
+      return null;
+    }
+
+    // Fetch user interests
+    const { data: userInterests, error: interestsError } = await supabase
+      .from("user_interests")
+      .select("interests:interest_id(category_name)")
+      .eq("user_id", userId);
+
+    if (interestsError) {
+      console.error("Error fetching user interests:", interestsError);
+    }
+
+    const interests: string[] = (userInterests || [])
+      .map((ui: any) => ui.interests?.category_name)
+      .filter(Boolean);
+
+    return {
+      rating_average: Number(profile.rating_average) || 0,
+      groups_created_count: profile.groups_created_count || 0,
+      groups_joined_count: profile.groups_joined_count || 0,
+      interests,
+    };
+  } catch (err) {
+    console.error("getProfile error:", err);
+    return null;
+  }
+}

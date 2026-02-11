@@ -1,3 +1,5 @@
+import { supabase } from "../supabase";
+
 export interface NearbyHangout {
   id: string;
   title: string;
@@ -12,145 +14,93 @@ export interface NearbyHangout {
   lng: number;
 }
 
-const nearbyHangouts: NearbyHangout[] = [
-  {
-    id: "n1",
-    title: "Sunset Yoga at Central Park",
-    imageUrl:
-      "https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=800&q=60",
-    category: "Outdoors",
-    time: "Starts in 30m",
-    distance: "0.4 mi",
-    location: "Central Park",
-    members: 7,
-    mainMembers: [
-      {
-        name: "Sara",
-        avatarUrl: "https://randomuser.me/api/portraits/women/10.jpg",
-      },
-      {
-        name: "Mike",
-        avatarUrl: "https://randomuser.me/api/portraits/men/11.jpg",
-      },
-    ],
-    lat: 34.0525,
-    lng: -118.2537,
-  },
-  {
-    id: "n2",
-    title: "Board Game Night",
-    imageUrl:
-      "https://images.unsplash.com/photo-1611371805429-8b5c1b2c34ba?auto=format&fit=crop&w=800&q=60",
-    category: "Gaming",
-    time: "Today, 7 PM",
-    distance: "0.8 mi",
-    location: "The Game Parlour",
-    members: 5,
-    mainMembers: [
-      {
-        name: "Jake",
-        avatarUrl: "https://randomuser.me/api/portraits/men/12.jpg",
-      },
-      {
-        name: "Lily",
-        avatarUrl: "https://randomuser.me/api/portraits/women/13.jpg",
-      },
-    ],
-    lat: 34.0555,
-    lng: -118.26,
-  },
-  {
-    id: "n3",
-    title: "Taco Crawl Downtown",
-    imageUrl:
-      "https://images.unsplash.com/photo-1565299585323-38d6b0865b47?auto=format&fit=crop&w=800&q=60",
-    category: "Food",
-    time: "Tomorrow, 12 PM",
-    distance: "1.2 mi",
-    location: "Grand Central Market",
-    members: 10,
-    mainMembers: [
-      {
-        name: "Carlos",
-        avatarUrl: "https://randomuser.me/api/portraits/men/14.jpg",
-      },
-      {
-        name: "Nina",
-        avatarUrl: "https://randomuser.me/api/portraits/women/15.jpg",
-      },
-    ],
-    lat: 34.0488,
-    lng: -118.249,
-  },
-  {
-    id: "n4",
-    title: "Morning Run Club",
-    imageUrl:
-      "https://images.unsplash.com/photo-1571008887538-b36bb32f4571?auto=format&fit=crop&w=800&q=60",
-    category: "Sports",
-    time: "Tomorrow, 6 AM",
-    distance: "0.3 mi",
-    location: "Echo Park Lake",
-    members: 12,
-    mainMembers: [
-      {
-        name: "Emma",
-        avatarUrl: "https://randomuser.me/api/portraits/women/16.jpg",
-      },
-      {
-        name: "Tom",
-        avatarUrl: "https://randomuser.me/api/portraits/men/17.jpg",
-      },
-    ],
-    lat: 34.0562,
-    lng: -118.2555,
-  },
-  {
-    id: "n5",
-    title: "Open Mic & Poetry",
-    imageUrl:
-      "https://images.unsplash.com/photo-1415201364774-f6f0bb35f28f?auto=format&fit=crop&w=800&q=60",
-    category: "Music",
-    time: "Friday, 8 PM",
-    distance: "1.5 mi",
-    location: "The Last Bookstore",
-    members: 15,
-    mainMembers: [
-      {
-        name: "Olivia",
-        avatarUrl: "https://randomuser.me/api/portraits/women/18.jpg",
-      },
-      {
-        name: "Ray",
-        avatarUrl: "https://randomuser.me/api/portraits/men/19.jpg",
-      },
-    ],
-    lat: 34.047,
-    lng: -118.256,
-  },
-  {
-    id: "n6",
-    title: "Sketch & Coffee",
-    imageUrl:
-      "https://images.unsplash.com/photo-1452587925148-ce544e77e70d?auto=format&fit=crop&w=800&q=60",
-    category: "Art",
-    time: "Saturday, 10 AM",
-    distance: "0.9 mi",
-    location: "Arts District Cafe",
-    members: 6,
-    mainMembers: [
-      {
-        name: "Alice",
-        avatarUrl: "https://randomuser.me/api/portraits/women/1.jpg",
-      },
-      {
-        name: "David",
-        avatarUrl: "https://randomuser.me/api/portraits/men/3.jpg",
-      },
-    ],
-    lat: 34.051,
-    lng: -118.245,
-  },
-];
+function getDistanceKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
 
-export default nearbyHangouts;
+function formatDistance(km: number): string {
+  const mi = km * 0.621371;
+  return mi < 0.1 ? "Nearby" : `${mi.toFixed(1)} mi`;
+}
+
+const getNearbyHangouts = async (
+  userLat: number,
+  userLng: number,
+  radiusKm: number = 10,
+): Promise<NearbyHangout[]> => {
+  const latDelta = radiusKm / 111;
+  const lngDelta = radiusKm / (111 * Math.cos((userLat * Math.PI) / 180));
+
+  const { data, error } = await supabase
+    .from("groups")
+    .select(
+      `
+      id, title, image_url, activity_type, scheduled_at, location_name,
+      location_lat, location_lng, current_participants,
+      group_members(profiles:user_id(first_name, photo_url))
+    `,
+    )
+    .eq("status", "active")
+    .gte("scheduled_at", new Date().toISOString())
+    .gte("location_lat", userLat - latDelta)
+    .lte("location_lat", userLat + latDelta)
+    .gte("location_lng", userLng - lngDelta)
+    .lte("location_lng", userLng + lngDelta)
+    .order("scheduled_at", { ascending: true })
+    .limit(20);
+
+  if (error) {
+    console.error("Error fetching nearby hangouts:", error);
+    return [];
+  }
+
+  return (data ?? [])
+    .map((g: any) => {
+      const distKm = getDistanceKm(
+        userLat,
+        userLng,
+        Number(g.location_lat),
+        Number(g.location_lng),
+      );
+      return {
+        id: g.id,
+        title: g.title,
+        imageUrl: g.image_url ?? "",
+        category: g.activity_type,
+        time: new Date(g.scheduled_at).toLocaleString([], {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }),
+        distance: formatDistance(distKm),
+        location: g.location_name,
+        members: g.current_participants ?? 0,
+        mainMembers: (g.group_members ?? []).slice(0, 2).map((m: any) => ({
+          name: m.profiles?.first_name ?? "",
+          avatarUrl: m.profiles?.photo_url ?? "",
+        })),
+        lat: Number(g.location_lat),
+        lng: Number(g.location_lng),
+        _distKm: distKm,
+      };
+    })
+    .filter((g: any) => g._distKm <= radiusKm)
+    .sort((a: any, b: any) => a._distKm - b._distKm)
+    .map(({ _distKm, ...rest }: any) => rest);
+};
+
+export default getNearbyHangouts;

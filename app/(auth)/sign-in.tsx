@@ -1,19 +1,19 @@
 import { styles } from "@/const/style";
+import { useAlert } from "@/context/AlertContext";
 import { useGoogleOAuth, useWarmUpBrowser } from "@/lib/clerk/oauth";
 import { useSignIn } from "@clerk/clerk-expo";
 import { useRouter } from "expo-router";
 import { ArrowLeft, Eye, EyeOff, Lock, Mail } from "lucide-react-native";
 import { useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from "react-native";
 
 export default function SignIn() {
@@ -21,6 +21,7 @@ export default function SignIn() {
   const { isLoaded, signIn, setActive } = useSignIn();
   const { onGooglePress } = useGoogleOAuth();
   const router = useRouter();
+  const { showAlert } = useAlert();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -38,12 +39,20 @@ export default function SignIn() {
 
       if (result.status === "complete") {
         await setActive({ session: result.createdSessionId });
+
+        // Ensure profile exists in Supabase
+        if (result.createdSessionId) {
+          const name = email.split("@")[0];
+          // We'll get the real user ID from Clerk after session is active
+          // The AuthGate in _layout will handle syncing
+        }
+
         router.replace("/(tabs)");
       } else {
-        Alert.alert("Error", "Sign in incomplete. Please try again.");
+        showAlert("Error", "Sign in incomplete. Please try again.");
       }
     } catch (err: any) {
-      Alert.alert("Error", err.errors?.[0]?.message || "Invalid credentials");
+      showAlert("Error", err.errors?.[0]?.message || "Invalid credentials");
     } finally {
       setLoading(false);
     }
@@ -107,6 +116,7 @@ export default function SignIn() {
           <TextInput
             style={[styles.input, { flex: 1, backgroundColor: "transparent" }]}
             placeholder="Enter your email"
+            placeholderTextColor={"#999"}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
@@ -140,6 +150,7 @@ export default function SignIn() {
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
+            placeholderTextColor={"#999"}
           />
           <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
             {showPassword ? (

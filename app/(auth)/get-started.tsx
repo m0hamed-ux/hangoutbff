@@ -2,11 +2,28 @@ import { styles } from "@/const/style";
 import { useRouter } from "expo-router";
 import { MapPin, Sparkles, Users } from "lucide-react-native";
 import { Dimensions, Text, TouchableOpacity, View } from "react-native";
+import { useAuth } from "@clerk/clerk-expo";
+import { ActivityIndicator } from "react-native";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 export default function GetStarted() {
   const router = useRouter();
+  const { isLoaded, isSignedIn } = useAuth();
+  if (!isLoaded) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          backgroundColor: "#fff",
+        }}
+      >
+        <ActivityIndicator size="large" color="#007AFF" />
+      </View>
+    );
+  }
 
   return (
     <View

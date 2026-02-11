@@ -1,39 +1,56 @@
 import { LocationSearch, PlaceResult } from "@/components/LocationSearch";
 import { styles } from "@/const/style";
-import interests from "@/lib/supabase/queries/getInterests";
+import { useAlert } from "@/context/AlertContext";
+import { createHangout, uploadHangoutImage } from "@/lib/supabase/mutations/hangout";
+import getInterests from "@/lib/supabase/queries/getInterests";
+import { useUser } from "@clerk/clerk-expo";
+import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
+import * as ImagePicker from "expo-image-picker";
+import { useRouter } from "expo-router";
 import {
   Calendar,
   Camera,
   Clock,
-  ImageIcon,
   MapPin,
   Users,
-  X,
+  X
 } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  Alert,
+  ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
-  View,
+  View
 } from "react-native";
 
 export default function Add() {
+  const { user } = useUser();
+  const router = useRouter();
+  const { showAlert } = useAlert();
   const [title, setTitle] = useState("");
   const [location, setLocation] = useState("");
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
     null,
   );
-  const [date, setDate] = useState("");
-  const [time, setTime] = useState("");
+  const [date, setDate] = useState<Date | null>(null);
+  const [time, setTime] = useState<Date | null>(null);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
   const [maxMembers, setMaxMembers] = useState("");
   const [description, setDescription] = useState("");
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
-  const [coverSelected, setCoverSelected] = useState(false);
+  const [interests, setInterests] = useState<string[]>([]);
+  const [imageUri, setImageUri] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    getInterests().then(setInterests);
+  }, []);
 
   const handlePlaceSelect = (place: PlaceResult) => {
     setLocation(place.displayName);
@@ -55,33 +72,166 @@ export default function Add() {
     );
   };
 
-  const handleCreate = () => {
+  const pickImage = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== "granted") {
+      showAlert(
+        "Permission needed",
+        "Please grant camera roll permissions to upload a cover photo.",
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [16, 9],
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      setImageUri(result.assets[0].uri);
+    }
+  };
+
+  const takePhoto = async () => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== "granted") {
+      showAlert(
+        "Permission needed",
+        "Please grant camera permissions to take a photo.",
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      aspect: [16, 9],
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      setImageUri(result.assets[0].uri);
+    }
+  };
+
+  const handleImagePick = () => {
+    showAlert("Add Cover Photo", "Choose an option", [
+      { text: "Take Photo", onPress: takePhoto },
+      { text: "Choose from Gallery", onPress: pickImage },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const onDateChange = (_event: DateTimePickerEvent, selectedDate?: Date) => {
+    setShowDatePicker(Platform.OS === "ios");
+    if (selectedDate) {
+      setDate(selectedDate);
+    }
+  };
+
+  const onTimeChange = (_event: DateTimePickerEvent, selectedTime?: Date) => {
+    setShowTimePicker(Platform.OS === "ios");
+    if (selectedTime) {
+      setTime(selectedTime);
+    }
+  };
+
+  const formatDate = (d: Date): string => {
+    return d.toLocaleDateString([], {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  };
+
+  const formatTime = (t: Date): string => {
+    return t.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  const handleCreate = async () => {
+    if (!user?.id) {
+      showAlert("Error", "You must be signed in to create a hangout.");
+      return;
+    }
     if (!title.trim()) {
-      Alert.alert("Missing info", "Please add a title for your hangout.");
+      showAlert("Missing info", "Please add a title for your hangout.");
       return;
     }
-    if (!location.trim()) {
-      Alert.alert("Missing info", "Please add a location.");
+    if (!location.trim() || !coords) {
+      showAlert("Missing info", "Please add a location.");
       return;
     }
-    if (!date.trim() || !time.trim()) {
-      Alert.alert("Missing info", "Please set a date and time.");
+    if (!date || !time) {
+      showAlert("Missing info", "Please set a date and time.");
       return;
     }
-    Alert.alert(
-      "Hangout Created!",
-      `"${title}" has been created successfully.`,
-    );
-    // Reset form
-    setTitle("");
-    setLocation("");
-    setCoords(null);
-    setDate("");
-    setTime("");
-    setMaxMembers("");
-    setDescription("");
-    setSelectedInterests([]);
-    setCoverSelected(false);
+
+    setCreating(true);
+    try {
+      // Combine date and time into a single Date object
+      const scheduledDate = new Date(date);
+      scheduledDate.setHours(time.getHours(), time.getMinutes(), 0, 0);
+      const scheduledAt = scheduledDate.toISOString();
+
+      // Upload image if selected
+      let imageUrl: string | undefined;
+      if (imageUri) {
+        const uploadedUrl = await uploadHangoutImage(imageUri);
+        if (uploadedUrl) {
+          imageUrl = uploadedUrl;
+        }
+      }
+
+      const groupId = await createHangout({
+        hostId: user.id,
+        title: title.trim(),
+        description: description.trim(),
+        activityType: selectedInterests[0] ?? "General",
+        locationName: location,
+        locationLat: coords.lat,
+        locationLng: coords.lng,
+        scheduledAt,
+        maxParticipants: maxMembers ? parseInt(maxMembers, 10) : 10,
+        interestNames: selectedInterests,
+        imageUrl,
+      });
+
+      if (groupId) {
+        showAlert(
+          "Hangout Created!",
+          `"${title}" has been created successfully.`,
+          [
+            {
+              text: "View Hangout",
+              onPress: () => router.push(`/hangout/${groupId}`),
+            },
+            { text: "OK" },
+          ],
+        );
+        // Reset form
+        setTitle("");
+        setLocation("");
+        setCoords(null);
+        setDate(null);
+        setTime(null);
+        setMaxMembers("");
+        setDescription("");
+        setSelectedInterests([]);
+        setImageUri(null);
+      } else {
+        showAlert("Error", "Failed to create hangout. Please try again.");
+      }
+    } catch (err) {
+      console.error("Create hangout error:", err);
+      showAlert("Error", "Something went wrong. Please try again.");
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
@@ -98,43 +248,72 @@ export default function Add() {
         <View style={{ padding: 16, gap: 20 }}>
           {/* Cover Image Picker */}
           <TouchableOpacity
-            onPress={() => setCoverSelected(!coverSelected)}
+            onPress={handleImagePick}
             activeOpacity={0.7}
             style={{
               width: "100%",
               height: 160,
               borderRadius: 14,
-              backgroundColor: coverSelected ? "#EBF3FF" : "#f5f5f5",
-              borderWidth: 1,
-              borderColor: coverSelected ? "#007AFF" : "#e0e0e0",
+              backgroundColor: imageUri ? "transparent" : "#f5f5f5",
+              borderWidth: imageUri ? 0 : 1,
+              borderColor: "#e0e0e0",
               borderStyle: "dashed",
               justifyContent: "center",
               alignItems: "center",
               gap: 8,
+              overflow: "hidden",
             }}
           >
-            {coverSelected ? (
-              <>
-                <ImageIcon size={32} color="#007AFF" />
-                <Text
+            {imageUri ? (
+              <View style={{ width: "100%", height: "100%", position: "relative" }}>
+                <Image
+                  source={{ uri: imageUri }}
+                  style={{ width: "100%", height: "100%", borderRadius: 14 }}
+                  resizeMode="cover"
+                />
+                {/* Remove button */}
+                <TouchableOpacity
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    setImageUri(null);
+                  }}
                   style={{
-                    fontSize: 14,
-                    fontFamily: "Inter_600SemiBold",
-                    color: "#007AFF",
+                    position: "absolute",
+                    top: 8,
+                    right: 8,
+                    backgroundColor: "rgba(0,0,0,0.5)",
+                    borderRadius: 14,
+                    width: 28,
+                    height: 28,
+                    justifyContent: "center",
+                    alignItems: "center",
                   }}
                 >
-                  Cover photo selected
-                </Text>
-                <Text
+                  <X size={16} color="#fff" />
+                </TouchableOpacity>
+                {/* Change label */}
+                <View
                   style={{
-                    fontSize: 12,
-                    fontFamily: "Inter_400Regular",
-                    color: "#666",
+                    position: "absolute",
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    backgroundColor: "rgba(0,0,0,0.4)",
+                    paddingVertical: 6,
+                    alignItems: "center",
                   }}
                 >
-                  Tap to change
-                </Text>
-              </>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontFamily: "Inter_600SemiBold",
+                      color: "#fff",
+                    }}
+                  >
+                    Tap to change photo
+                  </Text>
+                </View>
+              </View>
             ) : (
               <>
                 <Camera size={32} color="#999" />
@@ -154,7 +333,7 @@ export default function Add() {
                     color: "#999",
                   }}
                 >
-                  Tap to upload an image
+                  Tap to upload or take a photo
                 </Text>
               </>
             )}
@@ -253,27 +432,31 @@ export default function Add() {
               >
                 Date *
               </Text>
-              <View
+              <TouchableOpacity
+                onPress={() => setShowDatePicker(true)}
+                activeOpacity={0.7}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
                   backgroundColor: "#f5f5f5",
                   borderRadius: 8,
                   paddingHorizontal: 12,
+                  paddingVertical: 14,
+                  gap: 8,
                 }}
               >
-                <Calendar size={16} color="#999" />
-                <TextInput
-                  style={[
-                    styles.input,
-                    { flex: 1, backgroundColor: "transparent" },
-                  ]}
-                  placeholder="MM/DD/YYYY"
-                  placeholderTextColor="#999"
-                  value={date}
-                  onChangeText={setDate}
-                />
-              </View>
+                <Calendar size={16} color={date ? "#007AFF" : "#999"} />
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontFamily: date ? "Inter_600SemiBold" : "Inter_400Regular",
+                    color: date ? "#000" : "#999",
+                    flex: 1,
+                  }}
+                >
+                  {date ? formatDate(date) : "Pick a date"}
+                </Text>
+              </TouchableOpacity>
             </View>
             <View style={{ flex: 1, gap: 6 }}>
               <Text
@@ -285,29 +468,52 @@ export default function Add() {
               >
                 Time *
               </Text>
-              <View
+              <TouchableOpacity
+                onPress={() => setShowTimePicker(true)}
+                activeOpacity={0.7}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
                   backgroundColor: "#f5f5f5",
                   borderRadius: 8,
                   paddingHorizontal: 12,
+                  paddingVertical: 14,
+                  gap: 8,
                 }}
               >
-                <Clock size={16} color="#999" />
-                <TextInput
-                  style={[
-                    styles.input,
-                    { flex: 1, backgroundColor: "transparent" },
-                  ]}
-                  placeholder="3:00 PM"
-                  placeholderTextColor="#999"
-                  value={time}
-                  onChangeText={setTime}
-                />
-              </View>
+                <Clock size={16} color={time ? "#007AFF" : "#999"} />
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontFamily: time ? "Inter_600SemiBold" : "Inter_400Regular",
+                    color: time ? "#000" : "#999",
+                    flex: 1,
+                  }}
+                >
+                  {time ? formatTime(time) : "Pick a time"}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
+
+          {/* Date/Time Pickers (rendered conditionally) */}
+          {showDatePicker && (
+            <DateTimePicker
+              value={date || new Date()}
+              mode="date"
+              display={Platform.OS === "ios" ? "spinner" : "default"}
+              minimumDate={new Date()}
+              onChange={onDateChange}
+            />
+          )}
+          {showTimePicker && (
+            <DateTimePicker
+              value={time || new Date()}
+              mode="time"
+              display={Platform.OS === "ios" ? "spinner" : "default"}
+              onChange={onTimeChange}
+            />
+          )}
 
           {/* Max Members */}
           <View style={{ gap: 6 }}>
@@ -451,6 +657,18 @@ export default function Add() {
               >
                 Preview
               </Text>
+              {imageUri && (
+                <Image
+                  source={{ uri: imageUri }}
+                  style={{
+                    width: "100%",
+                    height: 120,
+                    borderRadius: 10,
+                    marginBottom: 4,
+                  }}
+                  resizeMode="cover"
+                />
+              )}
               <Text
                 style={{
                   fontSize: 18,
@@ -488,13 +706,18 @@ export default function Add() {
                   )}
                 </View>
               )}
-              {(date.trim() !== "" || time.trim() !== "") && (
+              {(date || time) && (
                 <View
                   style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
                 >
                   <Calendar size={14} color="#666" />
                   <Text style={styles.infoText}>
-                    {[date, time].filter(Boolean).join(" at ")}
+                    {[
+                      date ? formatDate(date) : "",
+                      time ? formatTime(time) : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" at ")}
                   </Text>
                 </View>
               )}
@@ -527,11 +750,19 @@ export default function Add() {
 
           {/* Create Button */}
           <TouchableOpacity
-            style={[styles.button, !title.trim() && { opacity: 0.5 }]}
+            style={[
+              styles.button,
+              (!title.trim() || creating) && { opacity: 0.5 },
+            ]}
             onPress={handleCreate}
+            disabled={creating}
             activeOpacity={0.8}
           >
-            <Text style={styles.buttonText}>Create Hangout</Text>
+            {creating ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.buttonText}>Create Hangout</Text>
+            )}
           </TouchableOpacity>
 
           {/* Bottom spacer */}

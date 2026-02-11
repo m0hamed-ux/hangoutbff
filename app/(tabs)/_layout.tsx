@@ -41,6 +41,10 @@ export default function TabLayout() {
             title: 'Profile',
             tabBarIcon: ({ color, size }) => <CircleUserRound color={color} size={size} />
         }} />
+        <Tabs.Screen name="discovertest" options={{
+            title: 'Discover',
+            tabBarIcon: ({ color, size }) => <Compass color={color} size={size} />
+        }} />
         
     </Tabs>
   );

@@ -282,11 +282,8 @@ export const styles = StyleSheet.create({
     justifyContent: "space-around",
     alignItems: "center",
     width: "100%",
-    paddingVertical: 16,
     paddingHorizontal: 10,
     borderRadius: 14,
-    backgroundColor: theme.colors.accentLight,
-    marginTop: 8,
   },
   statItem: {
     alignItems: "center",

@@ -1,15 +1,16 @@
 import { styles } from "@/const/style";
+import { useAlert } from "@/context/AlertContext";
+import { saveUserInterests } from "@/lib/supabase/mutations/profile";
 import { useUser } from "@clerk/clerk-expo";
 import { useRouter } from "expo-router";
 import { ArrowRight, Check } from "lucide-react-native";
 import { useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    ScrollView,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View
 } from "react-native";
 
 const ALL_INTERESTS = [
@@ -36,6 +37,7 @@ const ALL_INTERESTS = [
 export default function SelectInterests() {
   const router = useRouter();
   const { user } = useUser();
+  const { showAlert } = useAlert();
   const [selected, setSelected] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -49,7 +51,7 @@ export default function SelectInterests() {
 
   const onContinue = async () => {
     if (selected.length < 3) {
-      Alert.alert(
+      showAlert(
         "Select Interests",
         "Please select at least 3 interests to continue.",
       );
@@ -57,7 +59,12 @@ export default function SelectInterests() {
     }
     setLoading(true);
     try {
-      // Save interests to user metadata
+      // Save interests to Supabase
+      if (user?.id) {
+        await saveUserInterests(user.id, selected);
+      }
+
+      // Mark as onboarded in Clerk metadata
       await user?.update({
         unsafeMetadata: {
           ...user.unsafeMetadata,
@@ -67,7 +74,7 @@ export default function SelectInterests() {
       });
       router.replace("/(tabs)");
     } catch (err) {
-      Alert.alert("Error", "Failed to save interests. Please try again.");
+      showAlert("Error", "Failed to save interests. Please try again.");
     } finally {
       setLoading(false);
     }
