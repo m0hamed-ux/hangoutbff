@@ -82,3 +82,14 @@ export async function updateNotificationToken(userId: string, token: string) {
   if (error) console.error("updateNotificationToken error:", error);
   return !error;
 }
+
+/** Update user's profile photo URL */
+export async function updateProfilePhoto(userId: string, photoUrl: string) {
+  const { error } = await supabase
+    .from("profiles")
+    .update({ photo_url: photoUrl })
+    .eq("id", userId);
+
+  if (error) console.error("updateProfilePhoto error:", error);
+  return !error;
+}

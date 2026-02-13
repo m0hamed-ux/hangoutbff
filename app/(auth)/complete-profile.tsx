@@ -11,7 +11,8 @@ import {
     ArrowRight,
     Calendar,
     ChevronDown,
-    Type,
+    MapPin,
+    Pencil,
     User,
 } from "lucide-react-native";
 import { useState } from "react";
@@ -26,7 +27,10 @@ import {
     View,
 } from "react-native";
 
-const GENDER_OPTIONS = ["Male", "Female"] as const;
+const GENDER_OPTIONS = [
+    { label: "Male", icon: "♂" },
+    { label: "Female", icon: "♀" },
+] as const;
 
 export default function CompleteProfile() {
     const router = useRouter();
@@ -109,7 +113,6 @@ export default function CompleteProfile() {
             });
 
             if (success) {
-                // Mark profile step as completed in Clerk metadata
                 await user.update({
                     unsafeMetadata: {
                         ...user.unsafeMetadata,
@@ -127,201 +130,238 @@ export default function CompleteProfile() {
         }
     };
 
+    // Calculate progress for the step indicator
+    const filledFields = [bio.trim(), gender, birthdate, city && country].filter(Boolean).length;
+    const progress = filledFields / 4;
+
     return (
         <KeyboardAvoidingView
-            style={{ flex: 1, backgroundColor: "#fff" }}
+            style={{ flex: 1, backgroundColor: "#F8F9FB" }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
             <ScrollView
                 contentContainerStyle={{
                     flexGrow: 1,
                     paddingHorizontal: 24,
-                    paddingTop: 24,
+                    paddingTop: 60,
                     paddingBottom: 120,
                 }}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
             >
+                {/* Step indicator */}
+                <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 28, gap: 8 }}>
+                    <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: "#E0E5EC" }}>
+                        <View style={{ width: `${Math.max(progress * 100, 5)}%`, height: 4, borderRadius: 2, backgroundColor: "#007AFF" }} />
+                    </View>
+                    <Text style={[styles.InterFontSemiBold, { fontSize: 12, color: "#8E8E93" }]}>
+                        Step 1/2
+                    </Text>
+                </View>
+
                 {/* Header */}
-                <Text style={[styles.mainTitle, { fontSize: 28, marginBottom: 4 }]}>
+                <Text style={[styles.InterFontSemiBold, { fontSize: 30, color: "#1A1A2E", marginBottom: 6, letterSpacing: -0.5 }]}>
                     Complete Your Profile
                 </Text>
                 <Text
                     style={[
                         styles.InterFontRegular,
-                        { fontSize: 15, color: "#666", marginBottom: 32 },
+                        { fontSize: 15, color: "#8E8E93", marginBottom: 32, lineHeight: 22 },
                     ]}
                 >
-                    Tell us a bit about yourself
+                    Tell us a bit about yourself so others can find you
                 </Text>
 
-                {/* Bio */}
-                <Text
-                    style={[
-                        styles.InterFontSemiBold,
-                        { fontSize: 14, color: "#333", marginBottom: 6 },
-                    ]}
-                >
-                    Bio
-                </Text>
-                <View
-                    style={{
-                        flexDirection: "row",
-                        alignItems: "flex-start",
-                        backgroundColor: "#f5f5f5",
-                        borderRadius: 8,
-                        paddingHorizontal: 12,
-                        paddingTop: 4,
-                        marginBottom: 16,
-                    }}
-                >
-                    <Type size={18} color="#999" style={{ marginTop: 14 }} />
+                {/* Bio Section */}
+                <View style={{
+                    backgroundColor: "#fff",
+                    borderRadius: 16,
+                    padding: 16,
+                    marginBottom: 16,
+                    borderWidth: 1,
+                    borderColor: "#EAEDF2",
+                }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                        <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: "#EEF4FF", alignItems: "center", justifyContent: "center" }}>
+                            <Pencil size={16} color="#007AFF" />
+                        </View>
+                        <Text style={[styles.InterFontSemiBold, { fontSize: 15, color: "#1A1A2E" }]}>
+                            Bio
+                        </Text>
+                        <Text style={[styles.InterFontRegular, { fontSize: 12, color: "#B0B0B8", marginLeft: "auto" }]}>
+                            Optional
+                        </Text>
+                    </View>
                     <TextInput
                         style={[
-                            styles.input,
+                            styles.InterFontRegular,
                             {
-                                flex: 1,
-                                backgroundColor: "transparent",
-                                height: 80,
+                                backgroundColor: "#F8F9FB",
+                                borderRadius: 12,
+                                padding: 14,
+                                height: 90,
                                 textAlignVertical: "top",
-                                paddingTop: 12,
+                                fontSize: 14,
+                                color: "#1A1A2E",
+                                borderWidth: 1,
+                                borderColor: "#EAEDF2",
                             },
                         ]}
                         placeholder="Write a short bio about yourself..."
-                        placeholderTextColor="#999"
+                        placeholderTextColor="#B0B0B8"
                         value={bio}
                         onChangeText={setBio}
                         multiline
                         maxLength={200}
                     />
-                </View>
-                <Text
-                    style={[
-                        styles.InterFontRegular,
-                        {
-                            fontSize: 11,
-                            color: "#999",
-                            textAlign: "right",
-                            marginTop: -12,
-                            marginBottom: 16,
-                        },
-                    ]}
-                >
-                    {bio.length}/200
-                </Text>
-
-                {/* Gender */}
-                <Text
-                    style={[
-                        styles.InterFontSemiBold,
-                        { fontSize: 14, color: "#333", marginBottom: 8 },
-                    ]}
-                >
-                    Gender *
-                </Text>
-                <View
-                    style={{
-                        flexDirection: "row",
-                        gap: 10,
-                        marginBottom: 20,
-                    }}
-                >
-                    {GENDER_OPTIONS.map((option) => {
-                        const isSelected = gender === option;
-                        return (
-                            <TouchableOpacity
-                                key={option}
-                                onPress={() => setGender(option)}
-                                activeOpacity={0.7}
-                                style={{
-                                    flex: 1,
-                                    flexDirection: "row",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    gap: 8,
-                                    paddingVertical: 14,
-                                    borderRadius: 8,
-                                    borderWidth: 1.5,
-                                    borderColor: isSelected ? "#007AFF" : "#e0e0e0",
-                                    backgroundColor: isSelected ? "#E8F2FF" : "#f5f5f5",
-                                }}
-                            >
-                                <User
-                                    size={18}
-                                    color={isSelected ? "#007AFF" : "#999"}
-                                />
-                                <Text
-                                    style={[
-                                        styles.InterFontSemiBold,
-                                        {
-                                            fontSize: 14,
-                                            color: isSelected ? "#007AFF" : "#666",
-                                        },
-                                    ]}
-                                >
-                                    {option}
-                                </Text>
-                            </TouchableOpacity>
-                        );
-                    })}
-                </View>
-
-                {/* Birthdate */}
-                <Text
-                    style={[
-                        styles.InterFontSemiBold,
-                        { fontSize: 14, color: "#333", marginBottom: 6 },
-                    ]}
-                >
-                    Birthdate *
-                </Text>
-                <TouchableOpacity
-                    onPress={() => setShowDatePicker(true)}
-                    activeOpacity={0.7}
-                    style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        backgroundColor: "#f5f5f5",
-                        borderRadius: 8,
-                        paddingHorizontal: 12,
-                        paddingVertical: 14,
-                        gap: 8,
-                        marginBottom: 4,
-                    }}
-                >
-                    <Calendar size={18} color={birthdate ? "#007AFF" : "#999"} />
-                    <Text
-                        style={{
-                            fontSize: 14,
-                            fontFamily: birthdate
-                                ? "Inter_600SemiBold"
-                                : "Inter_400Regular",
-                            color: birthdate ? "#000" : "#999",
-                            flex: 1,
-                        }}
-                    >
-                        {birthdate ? formatDate(birthdate) : "Select your birthdate"}
-                    </Text>
-                    <ChevronDown size={16} color="#999" />
-                </TouchableOpacity>
-                {birthdate && (
                     <Text
                         style={[
                             styles.InterFontRegular,
                             {
-                                fontSize: 12,
-                                color: getAge(birthdate) >= 18 ? "#34C759" : "#FF3B30",
-                                marginBottom: 12,
-                                marginLeft: 4,
+                                fontSize: 11,
+                                color: bio.length > 150 ? "#FF9500" : "#B0B0B8",
+                                textAlign: "right",
+                                marginTop: 6,
                             },
                         ]}
                     >
-                        {getAge(birthdate) >= 18
-                            ? `✓ ${getAge(birthdate)} years old`
-                            : `✕ You must be at least 18 years old`}
+                        {bio.length}/200
                     </Text>
-                )}
-                {!birthdate && <View style={{ height: 16 }} />}
+                </View>
+
+                {/* Gender Section */}
+                <View style={{
+                    backgroundColor: "#fff",
+                    borderRadius: 16,
+                    padding: 16,
+                    marginBottom: 16,
+                    borderWidth: 1,
+                    borderColor: "#EAEDF2",
+                }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
+                        <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: "#F0E6FF", alignItems: "center", justifyContent: "center" }}>
+                            <User size={16} color="#8B5CF6" />
+                        </View>
+                        <Text style={[styles.InterFontSemiBold, { fontSize: 15, color: "#1A1A2E" }]}>
+                            Gender
+                        </Text>
+                        <Text style={[styles.InterFontSemiBold, { fontSize: 11, color: "#FF3B30" }]}>*</Text>
+                    </View>
+                    <View style={{ flexDirection: "row", gap: 12 }}>
+                        {GENDER_OPTIONS.map((option) => {
+                            const isSelected = gender === option.label;
+                            return (
+                                <TouchableOpacity
+                                    key={option.label}
+                                    onPress={() => setGender(option.label)}
+                                    activeOpacity={0.7}
+                                    style={{
+                                        flex: 1,
+                                        flexDirection: "row",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        gap: 8,
+                                        paddingVertical: 16,
+                                        borderRadius: 14,
+                                        borderWidth: 2,
+                                        borderColor: isSelected ? "#007AFF" : "#EAEDF2",
+                                        backgroundColor: isSelected ? "#EEF4FF" : "#F8F9FB",
+                                    }}
+                                >
+                                    <Text style={{ fontSize: 20 }}>{option.icon}</Text>
+                                    <Text
+                                        style={[
+                                            styles.InterFontSemiBold,
+                                            {
+                                                fontSize: 15,
+                                                color: isSelected ? "#007AFF" : "#666",
+                                            },
+                                        ]}
+                                    >
+                                        {option.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </View>
+                </View>
+
+                {/* Birthdate Section */}
+                <View style={{
+                    backgroundColor: "#fff",
+                    borderRadius: 16,
+                    padding: 16,
+                    marginBottom: 16,
+                    borderWidth: 1,
+                    borderColor: "#EAEDF2",
+                }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
+                        <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: "#FFF3E0", alignItems: "center", justifyContent: "center" }}>
+                            <Calendar size={16} color="#FF9500" />
+                        </View>
+                        <Text style={[styles.InterFontSemiBold, { fontSize: 15, color: "#1A1A2E" }]}>
+                            Birthdate
+                        </Text>
+                        <Text style={[styles.InterFontSemiBold, { fontSize: 11, color: "#FF3B30" }]}>*</Text>
+                    </View>
+                    <TouchableOpacity
+                        onPress={() => setShowDatePicker(true)}
+                        activeOpacity={0.7}
+                        style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            backgroundColor: "#F8F9FB",
+                            borderRadius: 12,
+                            paddingHorizontal: 14,
+                            paddingVertical: 16,
+                            gap: 10,
+                            borderWidth: 1,
+                            borderColor: birthdate ? "#007AFF" : "#EAEDF2",
+                        }}
+                    >
+                        <Calendar size={18} color={birthdate ? "#007AFF" : "#B0B0B8"} />
+                        <Text
+                            style={[
+                                birthdate ? styles.InterFontSemiBold : styles.InterFontRegular,
+                                {
+                                    fontSize: 14,
+                                    color: birthdate ? "#1A1A2E" : "#B0B0B8",
+                                    flex: 1,
+                                },
+                            ]}
+                        >
+                            {birthdate ? formatDate(birthdate) : "Select your birthdate"}
+                        </Text>
+                        <ChevronDown size={16} color="#B0B0B8" />
+                    </TouchableOpacity>
+                    {birthdate && (
+                        <View style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 6,
+                            marginTop: 10,
+                            paddingHorizontal: 4,
+                        }}>
+                            <View style={{
+                                width: 6, height: 6, borderRadius: 3,
+                                backgroundColor: getAge(birthdate) >= 18 ? "#34C759" : "#FF3B30",
+                            }} />
+                            <Text
+                                style={[
+                                    styles.InterFontRegular,
+                                    {
+                                        fontSize: 12,
+                                        color: getAge(birthdate) >= 18 ? "#34C759" : "#FF3B30",
+                                    },
+                                ]}
+                            >
+                                {getAge(birthdate) >= 18
+                                    ? `${getAge(birthdate)} years old`
+                                    : `You must be at least 18 years old`}
+                            </Text>
+                        </View>
+                    )}
+                </View>
 
                 {showDatePicker && (
                     <DateTimePicker
@@ -334,70 +374,98 @@ export default function CompleteProfile() {
                     />
                 )}
 
-                {/* City & Country — Autocomplete Picker */}
-                <Text
-                    style={[
-                        styles.InterFontSemiBold,
-                        { fontSize: 14, color: "#333", marginBottom: 6 },
-                    ]}
-                >
-                    Location *
-                </Text>
-                <CityCountryPicker
-                    city={city}
-                    country={country}
-                    onSelect={handleCitySelect}
-                    placeholder="Search for your city..."
-                />
-                {city && country ? (
-                    <Text
-                        style={[
-                            styles.InterFontRegular,
-                            {
-                                fontSize: 12,
-                                color: "#34C759",
-                                marginTop: -12,
-                                marginBottom: 16,
-                                marginLeft: 4,
-                            },
-                        ]}
-                    >
-                        ✓ {city}, {country}
-                    </Text>
-                ) : (
-                    <View style={{ height: 8 }} />
-                )}
+                {/* Location Section */}
+                <View style={{
+                    backgroundColor: "#fff",
+                    borderRadius: 16,
+                    padding: 16,
+                    marginBottom: 16,
+                    borderWidth: 1,
+                    borderColor: "#EAEDF2",
+                }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
+                        <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: "#E8F5E9", alignItems: "center", justifyContent: "center" }}>
+                            <MapPin size={16} color="#34C759" />
+                        </View>
+                        <Text style={[styles.InterFontSemiBold, { fontSize: 15, color: "#1A1A2E" }]}>
+                            Location
+                        </Text>
+                        <Text style={[styles.InterFontSemiBold, { fontSize: 11, color: "#FF3B30" }]}>*</Text>
+                    </View>
+                    <CityCountryPicker
+                        city={city}
+                        country={country}
+                        onSelect={handleCitySelect}
+                        placeholder="Search for your city..."
+                    />
+                    {city && country && (
+                        <View style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 6,
+                            marginTop: 4,
+                            paddingHorizontal: 4,
+                        }}>
+                            <View style={{
+                                width: 6, height: 6, borderRadius: 3,
+                                backgroundColor: "#34C759",
+                            }} />
+                            <Text
+                                style={[
+                                    styles.InterFontRegular,
+                                    {
+                                        fontSize: 12,
+                                        color: "#34C759",
+                                    },
+                                ]}
+                            >
+                                {city}, {country}
+                            </Text>
+                        </View>
+                    )}
+                </View>
             </ScrollView>
 
             {/* Floating Continue Button */}
             <View
                 style={{
                     position: "absolute",
-                    bottom: 24,
-                    left: 24,
-                    right: 24,
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    paddingHorizontal: 24,
+                    paddingBottom: 28,
+                    paddingTop: 16,
+                    backgroundColor: "#F8F9FB",
+                    borderTopWidth: 1,
+                    borderTopColor: "#EAEDF2",
                 }}
             >
                 <TouchableOpacity
-                    style={[
-                        styles.button,
-                        {
-                            width: "100%",
-                            opacity: loading ? 0.5 : 1,
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 8,
-                        },
-                    ]}
+                    style={{
+                        width: "100%",
+                        backgroundColor: loading ? "#A0C4FF" : "#007AFF",
+                        paddingVertical: 16,
+                        borderRadius: 14,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 8,
+                        shadowColor: "#007AFF",
+                        shadowOffset: { width: 0, height: 4 },
+                        shadowOpacity: 0.25,
+                        shadowRadius: 8,
+                        elevation: 6,
+                    }}
                     onPress={onContinue}
                     disabled={loading}
+                    activeOpacity={0.8}
                 >
                     {loading ? (
                         <ActivityIndicator color="#fff" />
                     ) : (
                         <>
-                            <Text style={styles.buttonText}>Continue</Text>
+                            <Text style={[styles.InterFontSemiBold, { color: "#fff", fontSize: 16 }]}>Continue</Text>
                             <ArrowRight size={18} color="#fff" />
                         </>
                     )}

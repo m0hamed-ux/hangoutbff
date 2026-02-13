@@ -36,7 +36,8 @@
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
       ],
-      "package": "com.m0hamed_uxxv.hangoutbff"
+      "package": "com.m0hamed_uxxv.hangoutbff",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "output": "static",

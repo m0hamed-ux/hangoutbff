@@ -1,6 +1,12 @@
 import { supabase } from "../supabase";
 
 export interface ProfileData {
+  first_name: string;
+  photo_url: string | null;
+  bio: string | null;
+  gender: string | null;
+  city: string | null;
+  country: string | null;
   rating_average: number;
   groups_created_count: number;
   groups_joined_count: number;
@@ -9,10 +15,10 @@ export interface ProfileData {
 
 export async function getProfile(userId: string): Promise<ProfileData | null> {
   try {
-    // Fetch profile stats
+    // Fetch profile stats + details
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("rating_average, groups_created_count, groups_joined_count")
+      .select("first_name, photo_url, bio, gender, city, country, rating_average, groups_created_count, groups_joined_count")
       .eq("id", userId)
       .single();
 
@@ -36,6 +42,12 @@ export async function getProfile(userId: string): Promise<ProfileData | null> {
       .filter(Boolean);
 
     return {
+      first_name: profile.first_name || "",
+      photo_url: profile.photo_url || null,
+      bio: profile.bio || null,
+      gender: profile.gender || null,
+      city: profile.city || null,
+      country: profile.country || null,
       rating_average: Number(profile.rating_average) || 0,
       groups_created_count: profile.groups_created_count || 0,
       groups_joined_count: profile.groups_joined_count || 0,

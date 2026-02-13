@@ -1,12 +1,14 @@
-import { styles } from "@/const/style";
-import { MapPin, Search, X } from "lucide-react-native";
+import { ChevronRight, MapPin, Search, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  FlatList,
+  Modal,
+  SafeAreaView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from "react-native";
 
 export interface PlaceResult {
@@ -29,132 +31,134 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
   value,
   onClear,
 }) => {
+  const [modalVisible, setModalVisible] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceResult[]>([]);
   const [loading, setLoading] = useState(false);
-  const [showResults, setShowResults] = useState(false);
+  const [searched, setSearched] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const inputRef = useRef<TextInput>(null);
 
   const searchPlaces = useCallback(async (text: string) => {
     if (text.trim().length < 3) {
       setResults([]);
-      setShowResults(false);
+      setSearched(false);
       return;
     }
 
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        q: text,
-        format: "json",
-        addressdetails: "1",
-        limit: "6",
-        extratags: "1",
-      });
+    // Cancel any in-flight request
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
 
-      const response = await fetch(`${NOMINATIM_URL}?${params.toString()}`, {
+    setLoading(true);
+    setSearched(true);
+    try {
+      const url = `${NOMINATIM_URL}?q=${encodeURIComponent(text)}&format=json&addressdetails=1&limit=10`;
+
+      let response = await fetch(url, {
         headers: {
           "Accept-Language": "en",
           "User-Agent": "HangoutBFF/1.0",
         },
+        signal: controller.signal,
       });
 
-      if (!response.ok) throw new Error("Search failed");
+      // Retry once after a delay on rate limit (429/509)
+      if (response.status === 429 || response.status === 509) {
+        await new Promise((r) => setTimeout(r, 1500));
+        if (controller.signal.aborted) return;
+        response = await fetch(url, {
+          headers: {
+            "Accept-Language": "en",
+            "User-Agent": "HangoutBFF/1.0",
+          },
+          signal: controller.signal,
+        });
+      }
+
+      if (!response.ok) {
+        console.error("Nominatim search failed:", response.status);
+        setResults([]);
+        return;
+      }
 
       const data = await response.json();
 
-      const places: PlaceResult[] = data
-        .filter((item: any) => {
-          // Filter for public places only
-          const publicTypes = [
-            "amenity",
-            "leisure",
-            "tourism",
-            "shop",
-            "sport",
-            "building",
-            "place",
-            "highway",
-            "natural",
-            "waterway",
-            "historic",
-            "man_made",
-            "boundary",
-          ];
-          return (
-            publicTypes.includes(item.class) ||
-            publicTypes.includes(item.type) ||
-            item.type === "city" ||
-            item.type === "town" ||
-            item.type === "village" ||
-            item.type === "suburb" ||
-            item.type === "neighbourhood" ||
-            item.type === "park" ||
-            item.type === "beach" ||
-            item.type === "cafe" ||
-            item.type === "restaurant" ||
-            item.type === "bar" ||
-            item.type === "stadium" ||
-            item.type === "gym" ||
-            item.type === "library" ||
-            item.type === "museum" ||
-            item.type === "theatre" ||
-            item.type === "cinema" ||
-            item.type === "garden" ||
-            item.type === "playground"
-          );
-        })
-        .map((item: any) => ({
-          displayName: item.display_name,
-          lat: parseFloat(item.lat),
-          lng: parseFloat(item.lon),
-          type: item.type,
-        }));
+      if (!Array.isArray(data)) {
+        setResults([]);
+        return;
+      }
 
-      setResults(
-        places.length > 0
-          ? places
-          : data.slice(0, 5).map((item: any) => ({
-              displayName: item.display_name,
-              lat: parseFloat(item.lat),
-              lng: parseFloat(item.lon),
-              type: item.type,
-            })),
-      );
-      setShowResults(true);
-    } catch {
-      setResults([]);
+      const places: PlaceResult[] = data.map((item: any) => ({
+        displayName: item.display_name,
+        lat: parseFloat(item.lat),
+        lng: parseFloat(item.lon),
+        type: item.type || "place",
+      }));
+
+      if (!controller.signal.aborted) {
+        setResults(places);
+      }
+    } catch (err: any) {
+      if (err?.name !== "AbortError") {
+        console.error("Location search error:", err);
+        setResults([]);
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
-
-  useEffect(() => {
-    if (value) {
-      setQuery("");
-      setShowResults(false);
-    }
-  }, [value]);
 
   const handleChangeText = (text: string) => {
     setQuery(text);
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => searchPlaces(text), 400);
+    debounceRef.current = setTimeout(() => searchPlaces(text), 1000);
   };
 
   const handleSelect = (place: PlaceResult) => {
     setQuery("");
-    setShowResults(false);
     setResults([]);
+    setSearched(false);
+    setModalVisible(false);
     onSelect(place);
   };
 
   const handleClear = () => {
     setQuery("");
     setResults([]);
-    setShowResults(false);
+    setSearched(false);
     onClear();
   };
+
+  const openModal = () => {
+    setQuery("");
+    setResults([]);
+    setSearched(false);
+    setModalVisible(true);
+  };
+
+  const closeModal = () => {
+    setQuery("");
+    setResults([]);
+    setSearched(false);
+    setModalVisible(false);
+  };
+
+  useEffect(() => {
+    if (modalVisible) {
+      // Auto-focus the search input when modal opens
+      const timer = setTimeout(() => {
+        inputRef.current?.focus();
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+  }, [modalVisible]);
 
   const formatType = (type: string) =>
     type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -164,6 +168,77 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
     if (parts.length <= 3) return name;
     return parts.slice(0, 3).join(", ");
   };
+
+  const getSubtitle = (name: string) => {
+    const parts = name.split(", ");
+    if (parts.length <= 3) return "";
+    return parts.slice(3).join(", ");
+  };
+
+  const renderResult = ({ item, index }: { item: PlaceResult; index: number }) => (
+    <TouchableOpacity
+      onPress={() => handleSelect(item)}
+      activeOpacity={0.6}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 16,
+        paddingVertical: 14,
+        gap: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: "#f0f0f0",
+      }}
+    >
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 18,
+          backgroundColor: "#EBF3FF",
+          justifyContent: "center",
+          alignItems: "center",
+        }}
+      >
+        <MapPin size={16} color="#007AFF" />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text
+          style={{
+            fontSize: 14,
+            fontFamily: "Inter_600SemiBold",
+            color: "#000",
+          }}
+          numberOfLines={1}
+        >
+          {shortenName(item.displayName)}
+        </Text>
+        {getSubtitle(item.displayName) !== "" && (
+          <Text
+            style={{
+              fontSize: 12,
+              fontFamily: "Inter_400Regular",
+              color: "#999",
+              marginTop: 2,
+            }}
+            numberOfLines={1}
+          >
+            {getSubtitle(item.displayName)}
+          </Text>
+        )}
+        <Text
+          style={{
+            fontSize: 11,
+            fontFamily: "Inter_400Regular",
+            color: "#007AFF",
+            marginTop: 2,
+          }}
+        >
+          {formatType(item.type)}
+        </Text>
+      </View>
+      <ChevronRight size={16} color="#ccc" />
+    </TouchableOpacity>
+  );
 
   return (
     <View style={{ gap: 6 }}>
@@ -222,101 +297,236 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
           </View>
         </View>
       ) : (
-        // Search input
-        <View
+        // Trigger button to open modal
+        <TouchableOpacity
+          onPress={openModal}
+          activeOpacity={0.7}
           style={{
             flexDirection: "row",
             alignItems: "center",
             backgroundColor: "#f5f5f5",
             borderRadius: 8,
             paddingHorizontal: 12,
+            paddingVertical: 14,
+            gap: 8,
           }}
         >
           <Search size={16} color="#999" />
-          <TextInput
-            style={[styles.input, { flex: 1, backgroundColor: "transparent" }]}
-            placeholder="Search for a place..."
-            placeholderTextColor="#999"
-            value={query}
-            onChangeText={handleChangeText}
-          />
-          {loading && <ActivityIndicator size="small" color="#007AFF" />}
-        </View>
-      )}
-
-      {/* Results dropdown */}
-      {showResults && results.length > 0 && (
-        <View
-          style={{
-            backgroundColor: "#fff",
-            borderRadius: 10,
-            borderWidth: 1,
-            borderColor: "#e0e0e0",
-            overflow: "hidden",
-          }}
-        >
-          {results.map((place, index) => (
-            <TouchableOpacity
-              key={`${place.lat}-${place.lng}-${index}`}
-              onPress={() => handleSelect(place)}
-              activeOpacity={0.7}
-              style={{
-                flexDirection: "row",
-                alignItems: "flex-start",
-                padding: 12,
-                gap: 10,
-                borderBottomWidth: index < results.length - 1 ? 1 : 0,
-                borderBottomColor: "#f0f0f0",
-              }}
-            >
-              <MapPin size={16} color="#007AFF" style={{ marginTop: 2 }} />
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontFamily: "Inter_600SemiBold",
-                    color: "#000",
-                  }}
-                  numberOfLines={2}
-                >
-                  {shortenName(place.displayName)}
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 11,
-                    fontFamily: "Inter_400Regular",
-                    color: "#999",
-                    marginTop: 2,
-                  }}
-                >
-                  {formatType(place.type)}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
-
-      {showResults && results.length === 0 && !loading && query.length >= 3 && (
-        <View
-          style={{
-            backgroundColor: "#f5f5f5",
-            borderRadius: 10,
-            padding: 16,
-            alignItems: "center",
-          }}
-        >
           <Text
             style={{
-              fontSize: 13,
+              fontSize: 14,
               fontFamily: "Inter_400Regular",
               color: "#999",
+              flex: 1,
             }}
           >
-            No places found. Try a different search.
+            Search for a place...
           </Text>
-        </View>
+        </TouchableOpacity>
       )}
+
+      {/* Full-screen search modal */}
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={closeModal}
+      >
+        <SafeAreaView style={{ flex: 1, backgroundColor: "#fff" }}>
+          {/* Modal header */}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              borderBottomWidth: 1,
+              borderBottomColor: "#e0e0e0",
+              gap: 12,
+              marginTop: 16,
+            }}
+          >
+            <View
+              style={{
+                flex: 1,
+                flexDirection: "row",
+                alignItems: "center",
+                backgroundColor: "#f5f5f5",
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                gap: 8,
+              }}
+            >
+              <Search size={16} color="#999" />
+              <TextInput
+                ref={inputRef}
+                style={{
+                  flex: 1,
+                  fontSize: 15,
+                  fontFamily: "Inter_400Regular",
+                  color: "#000",
+                  paddingVertical: 10,
+                }}
+                placeholder="Search city, place, address..."
+                placeholderTextColor="#999"
+                value={query}
+                onChangeText={handleChangeText}
+                autoCorrect={false}
+                returnKeyType="search"
+              />
+              {query.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setQuery("");
+                    setResults([]);
+                    setSearched(false);
+                    inputRef.current?.focus();
+                  }}
+                  hitSlop={8}
+                >
+                  <X size={16} color="#999" />
+                </TouchableOpacity>
+              )}
+            </View>
+            <TouchableOpacity onPress={closeModal} hitSlop={8}>
+              <Text
+                style={{
+                  fontSize: 15,
+                  fontFamily: "Inter_600SemiBold",
+                  color: "#007AFF",
+                }}
+              >
+                Cancel
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Loading indicator */}
+          {loading && (
+            <View
+              style={{
+                paddingVertical: 20,
+                alignItems: "center",
+              }}
+            >
+              <ActivityIndicator size="small" color="#007AFF" />
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily: "Inter_400Regular",
+                  color: "#999",
+                  marginTop: 8,
+                }}
+              >
+                Searching...
+              </Text>
+            </View>
+          )}
+
+          {/* Results list */}
+          {!loading && results.length > 0 && (
+            <FlatList
+              data={results}
+              renderItem={renderResult}
+              keyExtractor={(item, index) => `${item.lat}-${item.lng}-${index}`}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: 40 }}
+            />
+          )}
+
+          {/* Empty state: initial prompt */}
+          {!loading && !searched && query.length < 3 && (
+            <View
+              style={{
+                flex: 1,
+                justifyContent: "center",
+                alignItems: "center",
+                paddingHorizontal: 40,
+                gap: 12,
+              }}
+            >
+              <View
+                style={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: 32,
+                  backgroundColor: "#EBF3FF",
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+              >
+                <MapPin size={28} color="#007AFF" />
+              </View>
+              <Text
+                style={{
+                  fontSize: 16,
+                  fontFamily: "Inter_600SemiBold",
+                  color: "#000",
+                  textAlign: "center",
+                }}
+              >
+                Search for a location
+              </Text>
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily: "Inter_400Regular",
+                  color: "#999",
+                  textAlign: "center",
+                }}
+              >
+                Type at least 3 characters to search for cities, places, addresses, and more
+              </Text>
+            </View>
+          )}
+
+          {/* Empty state: no results found */}
+          {!loading && searched && results.length === 0 && query.length >= 3 && (
+            <View
+              style={{
+                flex: 1,
+                justifyContent: "center",
+                alignItems: "center",
+                paddingHorizontal: 40,
+                gap: 12,
+              }}
+            >
+              <View
+                style={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: 32,
+                  backgroundColor: "#f5f5f5",
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+              >
+                <Search size={28} color="#999" />
+              </View>
+              <Text
+                style={{
+                  fontSize: 16,
+                  fontFamily: "Inter_600SemiBold",
+                  color: "#000",
+                  textAlign: "center",
+                }}
+              >
+                No places found
+              </Text>
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily: "Inter_400Regular",
+                  color: "#999",
+                  textAlign: "center",
+                }}
+              >
+                Try a different search term or check for typos
+              </Text>
+            </View>
+          )}
+        </SafeAreaView>
+      </Modal>
     </View>
   );
 };

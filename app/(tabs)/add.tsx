@@ -1,7 +1,8 @@
 import { LocationSearch, PlaceResult } from "@/components/LocationSearch";
 import { styles } from "@/const/style";
 import { useAlert } from "@/context/AlertContext";
-import { createHangout, uploadHangoutImage } from "@/lib/supabase/mutations/hangout";
+import { uploadHangoutCover } from "@/lib/cloudinary/uploadToCloudinary";
+import { createHangout } from "@/lib/supabase/mutations/hangout";
 import getInterests from "@/lib/supabase/queries/getInterests";
 import { useUser } from "@clerk/clerk-expo";
 import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
@@ -181,7 +182,7 @@ export default function Add() {
       // Upload image if selected
       let imageUrl: string | undefined;
       if (imageUri) {
-        const uploadedUrl = await uploadHangoutImage(imageUri);
+        const uploadedUrl = await uploadHangoutCover(imageUri);
         if (uploadedUrl) {
           imageUrl = uploadedUrl;
         }
@@ -196,7 +197,7 @@ export default function Add() {
         locationLat: coords.lat,
         locationLng: coords.lng,
         scheduledAt,
-        maxParticipants: maxMembers ? parseInt(maxMembers, 10) : 10,
+        maxParticipants: maxMembers ? parseInt(maxMembers, 10) : 100,
         interestNames: selectedInterests,
         imageUrl,
       });
