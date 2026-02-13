@@ -3,6 +3,7 @@ import getMapHangouts, {
   MapHangout,
 } from "@/lib/supabase/queries/getMapHangouts";
 import { useUser } from "@clerk/clerk-expo";
+import { useImage } from "expo-image";
 import { GoogleMaps } from "expo-maps";
 import { useRouter } from "expo-router";
 import {
@@ -88,6 +89,7 @@ export default function Discover() {
     }
   }, [location.lat, location.lng]);
 
+  const image = useImage("@/assets/images/icon.png", { onError(err) { console.log(err) } });
   // Build markers from hangouts
   const markers = hangouts.map((h) => {
     const emoji = ACTIVITY_EMOJI[h.activityType] ?? "📍";
@@ -96,6 +98,7 @@ export default function Discover() {
       coordinates: { latitude: h.lat, longitude: h.lng },
       title: `${emoji} ${h.title}`,
       snippet: `${h.scheduledAtFormatted} · ${h.currentParticipants}/${h.maxParticipants} going`,
+      icon: image ?? undefined,
     };
   });
 
